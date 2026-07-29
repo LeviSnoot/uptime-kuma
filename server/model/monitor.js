@@ -470,259 +470,282 @@ class Monitor extends BeanModel {
                 if (await Monitor.isUnderMaintenance(this.id)) {
                     bean.msg = "Monitor under maintenance";
                     bean.status = MAINTENANCE;
-                } else if (this.type === "http" || this.type === "keyword" || this.type === "json-query") {
-                    // Do not do any queries/high loading things before the "bean.ping"
-                    let startTime = dayjs().valueOf();
+                } else if (
+                    this.type === "http" ||
+                    this.type === "keyword" ||
+                    this.type === "json-query" ||
+                    this.type === "group-http"
+                ) {
+                    // Guard when a child of `group-http` is a `keyword` or `json-query` monitor
+                    const parentGroupHttp = this.parent
+                        ? UptimeKumaServer.getInstance().monitorList[this.parent]
+                        : null;
+                    const isFencedChild =
+                        (this.type === "keyword" || this.type === "json-query") &&
+                        parentGroupHttp?.type === "group-http";
 
-                    // HTTP basic auth
-                    let basicAuthHeader = {};
-                    if (this.auth_method === "basic") {
-                        basicAuthHeader = {
-                            Authorization: "Basic " + encodeBase64(this.basic_auth_user, this.basic_auth_pass),
-                        };
-                    }
+                    if (isFencedChild) {
+                        await this.checkParentResponse(parentGroupHttp, bean);
+                    } else {
+                        // Do not do any queries/high loading things before the "bean.ping"
+                        let startTime = dayjs().valueOf();
 
-                    // Bearer token auth
-                    let bearerAuthHeader = {};
-                    if (this.auth_method === "bearer") {
-                        bearerAuthHeader = {
-                            Authorization: "Bearer " + this.bearer_token,
-                        };
-                    }
-
-                    // OIDC: Basic client credential flow.
-                    // Additional grants might be implemented in the future
-                    let oauth2AuthHeader = {};
-                    if (this.auth_method === "oauth2-cc") {
-                        try {
-                            if (
-                                this.oauthAccessToken === undefined ||
-                                new Date(this.oauthAccessToken.expires_at * 1000) <= new Date()
-                            ) {
-                                this.oauthAccessToken = await this.makeOidcTokenClientCredentialsRequest();
-                            }
-                            oauth2AuthHeader = {
-                                Authorization:
-                                    this.oauthAccessToken.token_type + " " + this.oauthAccessToken.access_token,
+                        // HTTP basic auth
+                        let basicAuthHeader = {};
+                        if (this.auth_method === "basic") {
+                            basicAuthHeader = {
+                                Authorization: "Basic " + encodeBase64(this.basic_auth_user, this.basic_auth_pass),
                             };
-                        } catch (e) {
-                            throw new Error("The oauth config is invalid. " + e.message);
                         }
-                    }
 
-                    let agentFamily = undefined;
-                    if (this.ipFamily === "ipv4") {
-                        agentFamily = 4;
-                    }
-                    if (this.ipFamily === "ipv6") {
-                        agentFamily = 6;
-                    }
+                        // Bearer token auth
+                        let bearerAuthHeader = {};
+                        if (this.auth_method === "bearer") {
+                            bearerAuthHeader = {
+                                Authorization: "Bearer " + this.bearer_token,
+                            };
+                        }
 
-                    const httpsAgentOptions = {
-                        maxCachedSessions: 0, // Use Custom agent to disable session reuse (https://github.com/nodejs/node/issues/3940)
-                        rejectUnauthorized: !this.getIgnoreTls(),
-                        secureOptions: crypto.constants.SSL_OP_LEGACY_SERVER_CONNECT,
-                        autoSelectFamily: true,
-                        ...(agentFamily ? { family: agentFamily } : {}),
-                    };
-
-                    const httpAgentOptions = {
-                        maxCachedSessions: 0,
-                        autoSelectFamily: true,
-                        ...(agentFamily ? { family: agentFamily } : {}),
-                    };
-
-                    log.debug("monitor", `[${this.name}] Prepare Options for axios`);
-
-                    let contentType = null;
-                    let bodyValue = null;
-
-                    if (this.body && typeof this.body === "string" && this.body.trim().length > 0) {
-                        if (!this.httpBodyEncoding || this.httpBodyEncoding === "json") {
+                        // OIDC: Basic client credential flow.
+                        // Additional grants might be implemented in the future
+                        let oauth2AuthHeader = {};
+                        if (this.auth_method === "oauth2-cc") {
                             try {
-                                bodyValue = JSON.parse(this.body);
-                                contentType = "application/json";
+                                if (
+                                    this.oauthAccessToken === undefined ||
+                                    new Date(this.oauthAccessToken.expires_at * 1000) <= new Date()
+                                ) {
+                                    this.oauthAccessToken = await this.makeOidcTokenClientCredentialsRequest();
+                                }
+                                oauth2AuthHeader = {
+                                    Authorization:
+                                        this.oauthAccessToken.token_type + " " + this.oauthAccessToken.access_token,
+                                };
                             } catch (e) {
-                                throw new Error("Your JSON body is invalid. " + e.message);
+                                throw new Error("The oauth config is invalid. " + e.message);
                             }
-                        } else if (this.httpBodyEncoding === "form") {
-                            bodyValue = this.body;
-                            contentType = "application/x-www-form-urlencoded";
-                        } else if (this.httpBodyEncoding === "xml") {
-                            bodyValue = this.body;
-                            contentType = "text/xml; charset=utf-8";
                         }
-                    }
 
-                    // Axios Options
-                    const options = {
-                        url: this.url,
-                        method: (this.method || "get").toLowerCase(),
-                        timeout: this.timeout * 1000,
-                        headers: {
-                            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.9",
-                            ...(contentType ? { "Content-Type": contentType } : {}),
-                            ...basicAuthHeader,
-                            ...bearerAuthHeader,
-                            ...oauth2AuthHeader,
-                            ...(this.headers ? JSON.parse(this.headers) : {}),
-                        },
-                        maxRedirects: this.maxredirects,
-                        validateStatus: (status) => {
-                            return checkStatusCode(status, this.getAcceptedStatuscodes());
-                        },
-                        signal: axiosAbortSignal((this.timeout + 10) * 1000),
-                    };
+                        let agentFamily = undefined;
+                        if (this.ipFamily === "ipv4") {
+                            agentFamily = 4;
+                        }
+                        if (this.ipFamily === "ipv6") {
+                            agentFamily = 6;
+                        }
 
-                    if (bodyValue) {
-                        options.data = bodyValue;
-                    }
-
-                    if (this.cacheBust) {
-                        const randomFloatString = Math.random().toString(36);
-                        const cacheBust = randomFloatString.substring(2);
-                        options.params = {
-                            uptime_kuma_cachebuster: cacheBust,
+                        const httpsAgentOptions = {
+                            maxCachedSessions: 0, // Use Custom agent to disable session reuse (https://github.com/nodejs/node/issues/3940)
+                            rejectUnauthorized: !this.getIgnoreTls(),
+                            secureOptions: crypto.constants.SSL_OP_LEGACY_SERVER_CONNECT,
+                            autoSelectFamily: true,
+                            ...(agentFamily ? { family: agentFamily } : {}),
                         };
-                    }
 
-                    if (this.proxy_id) {
-                        const proxy = await R.load("proxy", this.proxy_id);
+                        const httpAgentOptions = {
+                            maxCachedSessions: 0,
+                            autoSelectFamily: true,
+                            ...(agentFamily ? { family: agentFamily } : {}),
+                        };
 
-                        if (proxy && proxy.active) {
-                            const { httpAgent, httpsAgent } = Proxy.createAgents(proxy, {
-                                httpsAgentOptions: httpsAgentOptions,
-                                httpAgentOptions: httpAgentOptions,
+                        log.debug("monitor", `[${this.name}] Prepare Options for axios`);
+
+                        let contentType = null;
+                        let bodyValue = null;
+
+                        if (this.body && typeof this.body === "string" && this.body.trim().length > 0) {
+                            if (!this.httpBodyEncoding || this.httpBodyEncoding === "json") {
+                                try {
+                                    bodyValue = JSON.parse(this.body);
+                                    contentType = "application/json";
+                                } catch (e) {
+                                    throw new Error("Your JSON body is invalid. " + e.message);
+                                }
+                            } else if (this.httpBodyEncoding === "form") {
+                                bodyValue = this.body;
+                                contentType = "application/x-www-form-urlencoded";
+                            } else if (this.httpBodyEncoding === "xml") {
+                                bodyValue = this.body;
+                                contentType = "text/xml; charset=utf-8";
+                            }
+                        }
+
+                        // Axios Options
+                        const options = {
+                            url: this.url,
+                            method: (this.method || "get").toLowerCase(),
+                            timeout: this.timeout * 1000,
+                            headers: {
+                                Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.9",
+                                ...(contentType ? { "Content-Type": contentType } : {}),
+                                ...basicAuthHeader,
+                                ...bearerAuthHeader,
+                                ...oauth2AuthHeader,
+                                ...(this.headers ? JSON.parse(this.headers) : {}),
+                            },
+                            maxRedirects: this.maxredirects,
+                            validateStatus: (status) => {
+                                return checkStatusCode(status, this.getAcceptedStatuscodes());
+                            },
+                            signal: axiosAbortSignal((this.timeout + 10) * 1000),
+                        };
+
+                        if (bodyValue) {
+                            options.data = bodyValue;
+                        }
+
+                        if (this.cacheBust) {
+                            const randomFloatString = Math.random().toString(36);
+                            const cacheBust = randomFloatString.substring(2);
+                            options.params = {
+                                uptime_kuma_cachebuster: cacheBust,
+                            };
+                        }
+
+                        if (this.proxy_id) {
+                            const proxy = await R.load("proxy", this.proxy_id);
+
+                            if (proxy && proxy.active) {
+                                const { httpAgent, httpsAgent } = Proxy.createAgents(proxy, {
+                                    httpsAgentOptions: httpsAgentOptions,
+                                    httpAgentOptions: httpAgentOptions,
+                                });
+
+                                options.proxy = false;
+                                options.httpAgent = httpAgent;
+                                options.httpsAgent = httpsAgent;
+                            }
+                        }
+
+                        if (!options.httpAgent) {
+                            options.httpAgent = new http.Agent(httpAgentOptions);
+                        }
+
+                        if (!options.httpsAgent) {
+                            let jar = new CookieJar();
+                            let httpsCookieAgentOptions = {
+                                ...httpsAgentOptions,
+                                cookies: { jar },
+                            };
+                            options.httpsAgent = new HttpsCookieAgent(httpsCookieAgentOptions);
+                        }
+
+                        if (this.auth_method === "mtls") {
+                            if (this.tlsCert !== null && this.tlsCert !== "") {
+                                options.httpsAgent.options.cert = Buffer.from(this.tlsCert);
+                            }
+                            if (this.tlsCa !== null && this.tlsCa !== "") {
+                                options.httpsAgent.options.ca = Buffer.from(this.tlsCa);
+                            }
+                            if (this.tlsKey !== null && this.tlsKey !== "") {
+                                options.httpsAgent.options.key = Buffer.from(this.tlsKey);
+                            }
+                        }
+
+                        let tlsInfo = {};
+                        // Store tlsInfo when secureConnect event is emitted
+                        // The keylog event listener is a workaround to access the tlsSocket
+                        options.httpsAgent.once("keylog", async (line, tlsSocket) => {
+                            tlsSocket.once("secureConnect", async () => {
+                                tlsInfo = checkCertificate(tlsSocket);
+                                tlsInfo.valid = tlsSocket.authorized || false;
+                                tlsInfo.hostnameMatchMonitorUrl = checkCertificateHostname(
+                                    tlsInfo.certInfo.raw,
+                                    this.getUrl()?.hostname
+                                );
+
+                                await this.handleTlsInfo(tlsInfo);
                             });
-
-                            options.proxy = false;
-                            options.httpAgent = httpAgent;
-                            options.httpsAgent = httpsAgent;
-                        }
-                    }
-
-                    if (!options.httpAgent) {
-                        options.httpAgent = new http.Agent(httpAgentOptions);
-                    }
-
-                    if (!options.httpsAgent) {
-                        let jar = new CookieJar();
-                        let httpsCookieAgentOptions = {
-                            ...httpsAgentOptions,
-                            cookies: { jar },
-                        };
-                        options.httpsAgent = new HttpsCookieAgent(httpsCookieAgentOptions);
-                    }
-
-                    if (this.auth_method === "mtls") {
-                        if (this.tlsCert !== null && this.tlsCert !== "") {
-                            options.httpsAgent.options.cert = Buffer.from(this.tlsCert);
-                        }
-                        if (this.tlsCa !== null && this.tlsCa !== "") {
-                            options.httpsAgent.options.ca = Buffer.from(this.tlsCa);
-                        }
-                        if (this.tlsKey !== null && this.tlsKey !== "") {
-                            options.httpsAgent.options.key = Buffer.from(this.tlsKey);
-                        }
-                    }
-
-                    let tlsInfo = {};
-                    // Store tlsInfo when secureConnect event is emitted
-                    // The keylog event listener is a workaround to access the tlsSocket
-                    options.httpsAgent.once("keylog", async (line, tlsSocket) => {
-                        tlsSocket.once("secureConnect", async () => {
-                            tlsInfo = checkCertificate(tlsSocket);
-                            tlsInfo.valid = tlsSocket.authorized || false;
-                            tlsInfo.hostnameMatchMonitorUrl = checkCertificateHostname(
-                                tlsInfo.certInfo.raw,
-                                this.getUrl()?.hostname
-                            );
-
-                            await this.handleTlsInfo(tlsInfo);
                         });
-                    });
 
-                    log.debug("monitor", `[${this.name}] Axios Options: ${JSON.stringify(options)}`);
-                    log.debug("monitor", `[${this.name}] Axios Request`);
+                        log.debug("monitor", `[${this.name}] Axios Options: ${JSON.stringify(options)}`);
+                        log.debug("monitor", `[${this.name}] Axios Request`);
 
-                    // Make Request
-                    let res = await this.makeAxiosRequest(options);
+                        // Make Request
+                        let res = await this.makeAxiosRequest(options);
 
-                    bean.msg = `${res.status} - ${res.statusText}`;
-                    bean.ping = dayjs().valueOf() - startTime;
+                        bean.msg = `${res.status} - ${res.statusText}`;
+                        bean.ping = dayjs().valueOf() - startTime;
 
-                    // in the frontend, the save response is only shown if the saveErrorResponse is set
-                    if (this.getSaveResponse() && this.getSaveErrorResponse()) {
-                        await this.saveResponseData(bean, res.data);
-                    }
-
-                    // fallback for if kelog event is not emitted, but we may still have tlsInfo,
-                    // e.g. if the connection is made through a proxy
-                    if (this.getUrl()?.protocol === "https:" && tlsInfo.valid === undefined) {
-                        const tlsSocket = res.request.res.socket;
-
-                        if (tlsSocket) {
-                            tlsInfo = checkCertificate(tlsSocket);
-                            tlsInfo.valid = tlsSocket.authorized || false;
-                            tlsInfo.hostnameMatchMonitorUrl = checkCertificateHostname(
-                                tlsInfo.certInfo.raw,
-                                this.getUrl()?.hostname
-                            );
-
-                            await this.handleTlsInfo(tlsInfo);
-                        }
-                    }
-
-                    // eslint-disable-next-line eqeqeq
-                    if (process.env.UPTIME_KUMA_LOG_RESPONSE_BODY_MONITOR_ID == this.id) {
-                        log.info("monitor", res.data);
-                    }
-
-                    if (this.type === "http") {
-                        bean.status = UP;
-                    } else if (this.type === "keyword") {
-                        let data = res.data;
-
-                        // Convert to string for object/array
-                        if (typeof data !== "string") {
-                            data = JSON.stringify(data);
+                        // in the frontend, the save response is only shown if the saveErrorResponse is set
+                        if (this.getSaveResponse() && this.getSaveErrorResponse()) {
+                            await this.saveResponseData(bean, res.data);
                         }
 
-                        let keywordFound = data.includes(this.keyword);
-                        if (keywordFound === !this.isInvertKeyword()) {
-                            bean.msg += ", keyword " + (keywordFound ? "is" : "not") + " found";
-                            bean.status = UP;
-                        } else {
-                            data = data.replace(/<[^>]*>?|[\n\r]|\s+/gm, " ").trim();
-                            if (data.length > 50) {
-                                data = data.substring(0, 47) + "...";
+                        // fallback for if kelog event is not emitted, but we may still have tlsInfo,
+                        // e.g. if the connection is made through a proxy
+                        if (this.getUrl()?.protocol === "https:" && tlsInfo.valid === undefined) {
+                            const tlsSocket = res.request.res.socket;
+
+                            if (tlsSocket) {
+                                tlsInfo = checkCertificate(tlsSocket);
+                                tlsInfo.valid = tlsSocket.authorized || false;
+                                tlsInfo.hostnameMatchMonitorUrl = checkCertificateHostname(
+                                    tlsInfo.certInfo.raw,
+                                    this.getUrl()?.hostname
+                                );
+
+                                await this.handleTlsInfo(tlsInfo);
                             }
-                            throw new Error(
-                                bean.msg +
-                                    ", but keyword is " +
-                                    (keywordFound ? "present" : "not") +
-                                    " in [" +
-                                    data +
-                                    "]"
-                            );
                         }
-                    } else if (this.type === "json-query") {
-                        let data = res.data;
 
-                        const { status, response } = await evaluateJsonQuery(
-                            data,
-                            this.jsonPath,
-                            this.jsonPathOperator,
-                            this.expectedValue
-                        );
+                        // eslint-disable-next-line eqeqeq
+                        if (process.env.UPTIME_KUMA_LOG_RESPONSE_BODY_MONITOR_ID == this.id) {
+                            log.info("monitor", res.data);
+                        }
 
-                        if (status) {
+                        if (this.type === "http") {
                             bean.status = UP;
-                            bean.msg = `JSON query passes (comparing ${response} ${this.jsonPathOperator} ${this.expectedValue})`;
-                        } else {
-                            throw new Error(
-                                `JSON query does not pass (comparing ${response} ${this.jsonPathOperator} ${this.expectedValue})`
+                        } else if (this.type === "keyword") {
+                            let data = res.data;
+
+                            // Convert to string for object/array
+                            if (typeof data !== "string") {
+                                data = JSON.stringify(data);
+                            }
+
+                            let keywordFound = data.includes(this.keyword);
+                            if (keywordFound === !this.isInvertKeyword()) {
+                                bean.msg += ", keyword " + (keywordFound ? "is" : "not") + " found";
+                                bean.status = UP;
+                            } else {
+                                data = data.replace(/<[^>]*>?|[\n\r]|\s+/gm, " ").trim();
+                                if (data.length > 50) {
+                                    data = data.substring(0, 47) + "...";
+                                }
+                                throw new Error(
+                                    bean.msg +
+                                        ", but keyword is " +
+                                        (keywordFound ? "present" : "not") +
+                                        " in [" +
+                                        data +
+                                        "]"
+                                );
+                            }
+                        } else if (this.type === "json-query") {
+                            let data = res.data;
+
+                            const { status, response } = await evaluateJsonQuery(
+                                data,
+                                this.jsonPath,
+                                this.jsonPathOperator,
+                                this.expectedValue
                             );
+
+                            if (status) {
+                                bean.status = UP;
+                                bean.msg = `JSON query passes (comparing ${response} ${this.jsonPathOperator} ${this.expectedValue})`;
+                            } else {
+                                throw new Error(
+                                    `JSON query does not pass (comparing ${response} ${this.jsonPathOperator} ${this.expectedValue})`
+                                );
+                            }
+                        } else if (this.type === "group-http") {
+                            this.lastGroupResponse = {
+                                data: res.data,
+                                receivedAt: Date.now(),
+                            };
+                            bean.status = UP;
                         }
                     }
                 } else if (this.type === "ping") {
@@ -1110,6 +1133,67 @@ class Monitor extends BeanModel {
             }, this.interval * 1000);
         } else {
             safeBeat();
+        }
+    }
+
+    /**
+     * Check `group-http` child's `keyword`/`json-query` condition against its parents cached response.
+     * @param {Monitor} parent The group-http monitor.
+     * @param {import("redbean-node").Bean} bean Heartbeat bean to populate.
+     * @returns {Promise<void>}
+     */
+    async checkParentResponse(parent, bean) {
+        const parentPreviousHeartbeat = await Monitor.getPreviousHeartbeat(parent.id);
+
+        if (!parentPreviousHeartbeat) {
+            bean.status = PENDING;
+            bean.msg = "Waiting for first parent heartbeat";
+            return;
+        }
+
+        if (parentPreviousHeartbeat.status === DOWN) {
+            throw new Error("Parent monitor is down");
+        }
+
+        const cache = parent.lastGroupResponse;
+        const staleMs = (parent.interval || 60) * 1000 * 2;
+
+        if (!cache || Date.now() - cache.receivedAt > staleMs) {
+            bean.status = PENDING;
+            bean.msg = "Waiting for new parent heartbeat";
+            return;
+        }
+
+        let data = cache.data;
+        if (this.type === "keyword") {
+            if (typeof data !== "string") {
+                data = JSON.stringify(data);
+            }
+            const keywordFound = data.includes(this.keyword);
+            if (keywordFound === !this.isInvertKeyword()) {
+                bean.status = UP;
+                bean.msg = "keyword " + (keywordFound ? "was" : "was not") + " found";
+            } else {
+                throw new Error("Keyword condition was not met in parent monitor's response");
+            }
+        } else if (this.type === "json-query") {
+            const { status, response } = await evaluateJsonQuery(
+                data,
+                this.jsonPath,
+                this.jsonPathOperator,
+                this.expectedValue
+            );
+
+            if (status) {
+                bean.status = UP;
+                bean.msg = `JSON query passes (comparing ${response} ${this.jsonPathOperator} ${this.expectedValue})`;
+            } else {
+                throw new Error(
+                    `JSON query does not pass (comparing ${response} ${this.jsonPathOperator} ${this.expectedValue})`
+                );
+            }
+        } else {
+            throw new Error("http monitor cannot be a child of a group-http monitor");
         }
     }
 
@@ -1927,6 +2011,27 @@ class Monitor extends BeanModel {
     }
 
     /**
+     * Checks if the monitor is allowed to have its given parent.
+     * @param {number|null} parentID ID of the parent monitor.
+     * @param {string} childType Monitor Type of the monitor to be added/edited.
+     * @throws {Error} If the monitor combination is unallowed.
+     * @returns {Promise<void>}
+     */
+    static async validateHttpGroup(parentID, childType) {
+        if (!parentID) {
+            return;
+        }
+
+        const parent = await R.findOne("monitor", " id = ? ", [parentID]);
+
+        if (parent && parent.type === "group-http") {
+            if (childType !== "keyword" && childType !== "json-query") {
+                throw new Error("Children of an HTTP(s) Group monitor must be Keyword or Json Query monitors");
+            }
+        }
+    }
+
+    /**
      * Gets the full path
      * @param {number} monitorID ID of the monitor to get
      * @param {string} name of the monitor to get
@@ -2008,7 +2113,7 @@ class Monitor extends BeanModel {
         // Check if this monitor is a group
         const monitor = await R.findOne("monitor", " id = ? AND user_id = ? ", [monitorID, userID]);
 
-        if (monitor && monitor.type === "group") {
+        if ((monitor && monitor.type === "group") || monitor.type === "group-http") {
             // Get all children and delete them recursively
             const children = await Monitor.getChildren(monitorID);
             if (children && children.length > 0) {

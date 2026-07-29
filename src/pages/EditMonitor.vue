@@ -35,86 +35,97 @@
                                     class="form-select"
                                     data-testid="monitor-type-select"
                                 >
-                                    <!-- Unsorted, since HTTP is commonly used -->
-                                    <optgroup :label="$t('General Monitor Type')">
-                                        <option value="http">HTTP(s)</option>
+                                    <!-- Children of an HTTP(s) Group monitor may only be Keyword or Json Query,
+                                         since those are the types that can evaluate the parent's cached response. -->
+                                    <template v-if="isChildOfGroupHttp">
                                         <option value="keyword">HTTP(s) - {{ $t("Keyword") }}</option>
-                                        <option value="port">TCP Port</option>
-                                        <option value="ping">Ping</option>
-                                        <option value="dns">DNS</option>
-                                        <option value="docker">
-                                            {{ $t("Docker Container") }}
-                                        </option>
-                                        <option
-                                            v-if="
-                                                ['linux', 'win32'].includes($root.info.runtime.platform) &&
-                                                !$root.info.isContainer
-                                            "
-                                            value="system-service"
-                                        >
-                                            {{ $t("systemService") }}
-                                        </option>
-                                        <option value="pm2">
-                                            {{ $t("PM2 Process") }}
-                                        </option>
-                                        <option value="real-browser">
-                                            HTTP(s) - Browser Engine (Chrome/Chromium) (Beta)
-                                        </option>
-                                    </optgroup>
-
-                                    <optgroup :label="$t('monitorTypeSpecial')">
-                                        <option value="group">
-                                            {{ $t("Group") }}
-                                        </option>
-                                    </optgroup>
-
-                                    <optgroup :label="$t('Passive Monitor Type')">
-                                        <option value="push">Push</option>
-                                        <option value="manual">
-                                            {{ $t("Manual") }}
-                                        </option>
-                                    </optgroup>
-
-                                    <!-- Should sort from A to Z in this category -->
-                                    <optgroup :label="$t('Specific Monitor Type')">
-                                        <option value="globalping">
-                                            {{ $t("Globalping - Access global monitoring probes") }}
-                                        </option>
-                                        <option value="grpc-keyword">gRPC(s) - {{ $t("Keyword") }}</option>
                                         <option value="json-query">HTTP(s) - {{ $t("Json Query") }}</option>
-                                        <option value="kafka-producer">Kafka Producer</option>
-                                        <option value="mqtt">MQTT</option>
-                                        <option value="ntp">NTP</option>
-                                        <option value="rabbitmq">RabbitMQ</option>
-                                        <option v-if="!$root.info.isContainer" value="sip-options">
-                                            SIP Options Ping
-                                        </option>
-                                        <option value="smtp">SMTP</option>
-                                        <option value="snmp">SNMP</option>
-                                        <option v-if="!$root.info.isContainer" value="tailscale-ping">
-                                            Tailscale Ping
-                                        </option>
-                                        <option value="websocket-upgrade">Websocket Upgrade</option>
-                                    </optgroup>
+                                    </template>
+                                    <template v-else>
+                                        <!-- Unsorted, since HTTP is commonly used -->
+                                        <optgroup :label="$t('General Monitor Type')">
+                                            <option value="http">HTTP(s)</option>
+                                            <option value="keyword">HTTP(s) - {{ $t("Keyword") }}</option>
+                                            <option value="port">TCP Port</option>
+                                            <option value="ping">Ping</option>
+                                            <option value="dns">DNS</option>
+                                            <option value="docker">
+                                                {{ $t("Docker Container") }}
+                                            </option>
+                                            <option
+                                                v-if="
+                                                    ['linux', 'win32'].includes($root.info.runtime.platform) &&
+                                                    !$root.info.isContainer
+                                                "
+                                                value="system-service"
+                                            >
+                                                {{ $t("systemService") }}
+                                            </option>
+                                            <option value="pm2">
+                                                {{ $t("PM2 Process") }}
+                                            </option>
+                                            <option value="real-browser">
+                                                HTTP(s) - Browser Engine (Chrome/Chromium) (Beta)
+                                            </option>
+                                        </optgroup>
 
-                                    <!-- Should sort from A to Z in this category -->
-                                    <optgroup :label="$t('monitorTypeDatabase')">
-                                        <option value="sqlserver">Microsoft SQL Server</option>
-                                        <option value="mongodb">MongoDB</option>
-                                        <option value="mysql">MySQL/MariaDB</option>
-                                        <option value="oracledb">Oracle Database</option>
-                                        <option value="postgres">PostgreSQL</option>
-                                        <option value="radius">Radius</option>
-                                        <option value="redis">Redis</option>
-                                    </optgroup>
+                                        <optgroup :label="$t('monitorTypeSpecial')">
+                                            <option value="group">
+                                                {{ $t("Group") }}
+                                            </option>
+                                            <option value="group-http">
+                                                {{ $t("HTTP(s) Group") }}
+                                            </option>
+                                        </optgroup>
 
-                                    <!-- Should sort from A to Z in this category -->
-                                    <optgroup :label="$t('monitorTypeGameServer')">
-                                        <option value="gamedig">GameDig</option>
-                                        <option value="steam">
-                                            {{ $t("Steam Game Server") }}
-                                        </option>
-                                    </optgroup>
+                                        <optgroup :label="$t('Passive Monitor Type')">
+                                            <option value="push">Push</option>
+                                            <option value="manual">
+                                                {{ $t("Manual") }}
+                                            </option>
+                                        </optgroup>
+
+                                        <!-- Should sort from A to Z in this category -->
+                                        <optgroup :label="$t('Specific Monitor Type')">
+                                            <option value="globalping">
+                                                {{ $t("Globalping - Access global monitoring probes") }}
+                                            </option>
+                                            <option value="grpc-keyword">gRPC(s) - {{ $t("Keyword") }}</option>
+                                            <option value="json-query">HTTP(s) - {{ $t("Json Query") }}</option>
+                                            <option value="kafka-producer">Kafka Producer</option>
+                                            <option value="mqtt">MQTT</option>
+                                            <option value="ntp">NTP</option>
+                                            <option value="rabbitmq">RabbitMQ</option>
+                                            <option v-if="!$root.info.isContainer" value="sip-options">
+                                                SIP Options Ping
+                                            </option>
+                                            <option value="smtp">SMTP</option>
+                                            <option value="snmp">SNMP</option>
+                                            <option v-if="!$root.info.isContainer" value="tailscale-ping">
+                                                Tailscale Ping
+                                            </option>
+                                            <option value="websocket-upgrade">Websocket Upgrade</option>
+                                        </optgroup>
+
+                                        <!-- Should sort from A to Z in this category -->
+                                        <optgroup :label="$t('monitorTypeDatabase')">
+                                            <option value="sqlserver">Microsoft SQL Server</option>
+                                            <option value="mongodb">MongoDB</option>
+                                            <option value="mysql">MySQL/MariaDB</option>
+                                            <option value="oracledb">Oracle Database</option>
+                                            <option value="postgres">PostgreSQL</option>
+                                            <option value="radius">Radius</option>
+                                            <option value="redis">Redis</option>
+                                        </optgroup>
+
+                                        <!-- Should sort from A to Z in this category -->
+                                        <optgroup :label="$t('monitorTypeGameServer')">
+                                            <option value="gamedig">GameDig</option>
+                                            <option value="steam">
+                                                {{ $t("Steam Game Server") }}
+                                            </option>
+                                        </optgroup>
+                                    </template>
                                 </select>
                                 <i18n-t
                                     v-if="monitor.type === 'rabbitmq'"
@@ -186,11 +197,13 @@
                             <!-- URL -->
                             <div
                                 v-if="
-                                    monitor.type === 'websocket-upgrade' ||
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query' ||
-                                    monitor.type === 'real-browser'
+                                    (monitor.type === 'websocket-upgrade' ||
+                                        monitor.type === 'http' ||
+                                        monitor.type === 'keyword' ||
+                                        monitor.type === 'json-query' ||
+                                        monitor.type === 'real-browser' ||
+                                        monitor.type === 'group-http') &&
+                                    !isChildOfGroupHttp
                                 "
                                 class="my-3"
                             >
@@ -1540,7 +1553,7 @@
                             />
 
                             <!-- Interval -->
-                            <div class="my-3">
+                            <div v-if="!isChildOfGroupHttp" class="my-3">
                                 <label for="interval" class="form-label">
                                     {{ $t("Heartbeat Interval") }} ({{ $t("checkEverySecond", [monitor.interval]) }})
                                 </label>
@@ -1622,14 +1635,16 @@
                             <!-- Timeout: HTTP / JSON query / Keyword / Ping / RabbitMQ / SNMP / Websocket Upgrade only -->
                             <div
                                 v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'json-query' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'ping' ||
-                                    monitor.type === 'rabbitmq' ||
-                                    monitor.type === 'snmp' ||
-                                    monitor.type === 'websocket-upgrade' ||
-                                    monitor.type === 'kafka-producer'
+                                    (monitor.type === 'http' ||
+                                        monitor.type === 'json-query' ||
+                                        monitor.type === 'keyword' ||
+                                        monitor.type === 'ping' ||
+                                        monitor.type === 'rabbitmq' ||
+                                        monitor.type === 'snmp' ||
+                                        monitor.type === 'websocket-upgrade' ||
+                                        monitor.type === 'kafka-producer' ||
+                                        monitor.type === 'group-http') &&
+                                    !isChildOfGroupHttp
                                 "
                                 class="my-3"
                             >
@@ -1683,12 +1698,14 @@
 
                             <div
                                 v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query' ||
-                                    (monitor.type === 'port' &&
-                                        ['starttls', 'secure'].includes(monitor.smtpSecurity)) ||
-                                    (monitor.type === 'globalping' && monitor.subtype === 'http')
+                                    (monitor.type === 'http' ||
+                                        monitor.type === 'keyword' ||
+                                        monitor.type === 'json-query' ||
+                                        monitor.type === 'group-http' ||
+                                        (monitor.type === 'port' &&
+                                            ['starttls', 'secure'].includes(monitor.smtpSecurity)) ||
+                                        (monitor.type === 'globalping' && monitor.subtype === 'http')) &&
+                                    !isChildOfGroupHttp
                                 "
                                 class="my-3 form-check"
                                 :title="monitor.ignoreTls ? $t('ignoredTLSError') : ''"
@@ -1780,11 +1797,13 @@
 
                             <div
                                 v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query' ||
-                                    monitor.type === 'redis' ||
-                                    (monitor.type === 'globalping' && monitor.subtype === 'http')
+                                    (monitor.type === 'http' ||
+                                        monitor.type === 'keyword' ||
+                                        monitor.type === 'json-query' ||
+                                        monitor.type === 'group-http' ||
+                                        monitor.type === 'redis' ||
+                                        (monitor.type === 'globalping' && monitor.subtype === 'http')) &&
+                                    !isChildOfGroupHttp
                                 "
                                 class="my-3 form-check"
                             >
@@ -1802,10 +1821,12 @@
 
                             <div
                                 v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query' ||
-                                    (monitor.type === 'globalping' && monitor.subtype === 'http')
+                                    (monitor.type === 'http' ||
+                                        monitor.type === 'keyword' ||
+                                        monitor.type === 'json-query' ||
+                                        monitor.type === 'group-http' ||
+                                        (monitor.type === 'globalping' && monitor.subtype === 'http')) &&
+                                    !isChildOfGroupHttp
                                 "
                                 class="my-3 form-check"
                             >
@@ -1989,10 +2010,11 @@
                                     monitor.type === 'http' ||
                                     monitor.type === 'keyword' ||
                                     monitor.type === 'json-query' ||
-                                    monitor.type === 'grpc-keyword'
+                                    monitor.type === 'grpc-keyword' ||
+                                    monitor.type === 'group-http'
                                 "
                             >
-                                <div class="my-3">
+                                <div v-if="!isChildOfGroupHttp" class="my-3">
                                     <label for="maxRedirects" class="form-label">{{ $t("Max. Redirects") }}</label>
                                     <input
                                         id="maxRedirects"
@@ -2115,7 +2137,7 @@
                                     </div>
                                 </div>
 
-                                <div class="my-3">
+                                <div v-if="!isChildOfGroupHttp" class="my-3">
                                     <label for="ipFamily" class="form-label">{{ $t("Ip Family") }}</label>
                                     <select id="ipFamily" v-model="monitor.ipFamily" class="form-select">
                                         <option :value="null">{{ $t("auto-select") }}</option>
@@ -2418,9 +2440,11 @@
                             <!-- Proxies -->
                             <div
                                 v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query'
+                                    (monitor.type === 'http' ||
+                                        monitor.type === 'keyword' ||
+                                        monitor.type === 'json-query' ||
+                                        monitor.type === 'group-http') &&
+                                    !isChildOfGroupHttp
                                 "
                             >
                                 <h2 class="mt-5 mb-2">{{ $t("Proxy") }}</h2>
@@ -2563,9 +2587,11 @@
                             <!-- HTTP Options -->
                             <template
                                 v-if="
-                                    monitor.type === 'http' ||
-                                    monitor.type === 'keyword' ||
-                                    monitor.type === 'json-query'
+                                    (monitor.type === 'http' ||
+                                        monitor.type === 'keyword' ||
+                                        monitor.type === 'json-query' ||
+                                        monitor.type === 'group-http') &&
+                                    !isChildOfGroupHttp
                                 "
                             >
                                 <h2 class="mt-5 mb-2">{{ $t("HTTP Options") }}</h2>
@@ -3413,7 +3439,7 @@ export default {
         },
 
         showDomainExpiryNotification() {
-            return this.monitor.type in TYPES_WITH_DOMAIN_EXPIRY_SUPPORT_VIA_FIELD;
+            return this.monitor.type in TYPES_WITH_DOMAIN_EXPIRY_SUPPORT_VIA_FIELD && !this.isChildOfGroupHttp;
         },
 
         pageName() {
@@ -3557,7 +3583,7 @@ message HealthCheckResponse {
             // Only groups, not itself, not a decendant
             result = result.filter(
                 (monitor) =>
-                    monitor.type === "group" &&
+                    (monitor.type === "group" || monitor.type === "group-http") &&
                     monitor.id !== this.monitor.id &&
                     !this.monitor.childrenIDs?.includes(monitor.id)
             );
@@ -3588,6 +3614,22 @@ message HealthCheckResponse {
             });
 
             return result;
+        },
+
+        /**
+         * @returns {string|null} The type of the parent monitor, or null if no parent exists.
+         */
+        parentMonitorType() {
+            const parent = this.$root.monitorList[this.monitor.parent];
+            return parent ? parent.type : null;
+        },
+
+        /**
+         * Checks if the parent monitor is an HTTP(s) Group monitor, fencing child monitors against disallowed monitor types.
+         * @returns {boolean} True if the parent monitor is an HTTP(s) Group monitor.
+         */
+        isChildOfGroupHttp() {
+            return this.parentMonitorType === "group-http";
         },
 
         /**
@@ -3863,6 +3905,12 @@ message HealthCheckResponse {
             // Reset conditions since condition variables likely change:
             if (oldType && newType !== oldType) {
                 this.monitor.conditions = [];
+            }
+        },
+
+        "monitor.parent"() {
+            if (this.isChildOfGroupHttp && !["keyword", "json-query"].includes(this.monitor.type)) {
+                this.monitor.type = "json-query";
             }
         },
 
@@ -4222,7 +4270,7 @@ message HealthCheckResponse {
                 mqtt: ["mqtt:", "mqtts:", "ws:", "wss:"],
             };
 
-            if (this.monitor.type in acceptList) {
+            if (this.monitor.type in acceptList && !this.isChildOfGroupHttp) {
                 const allowedProtocols = acceptList[this.monitor.type];
 
                 try {

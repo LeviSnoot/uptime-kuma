@@ -32,13 +32,14 @@
                         monitor.type === 'keyword' ||
                         monitor.type === 'json-query' ||
                         monitor.type === 'real-browser' ||
-                        monitor.type === 'websocket-upgrade'
+                        monitor.type === 'websocket-upgrade' ||
+                        monitor.type === 'group-http'
                     "
-                    :href="monitor.url"
+                    :href="displayUrl"
                     target="_blank"
                     rel="noopener noreferrer"
                 >
-                    {{ filterPassword(monitor.url) }}
+                    {{ filterPassword(displayUrl) }}
                 </a>
                 <span v-if="monitor.type === 'port'">TCP Port {{ monitor.hostname }}:{{ monitor.port }}</span>
                 <span v-if="monitor.type === 'ping'">Ping: {{ monitor.hostname }}</span>
@@ -585,6 +586,32 @@ export default {
 
         group() {
             return this.monitor.path.slice(0, -1).join(" / ");
+        },
+
+        /**
+         * The parent monitor object, if this monitor has a parent.
+         * @returns {object|undefined} Parent monitor, or undefined if there is no parent.
+         */
+        parentMonitor() {
+            return this.$root.monitorList[this.monitor.parent];
+        },
+
+        /**
+         * Whether this monitor's parent is an HTTP(s) Group monitor.
+         * @returns {boolean} True if the parent monitor is an HTTP(s) Group monitor.
+         */
+        isChildOfGroupHttp() {
+            return this.parentMonitor?.type === "group-http";
+        },
+
+        /**
+         * The URL to display for this monitor. Fenced children of an HTTP(s)
+         * Group monitor have no URL of their own, so show the parent's URL
+         * instead of an empty/placeholder value.
+         * @returns {string} URL to display.
+         */
+        displayUrl() {
+            return this.isChildOfGroupHttp ? this.parentMonitor?.url || "" : this.monitor.url;
         },
 
         pushURL() {

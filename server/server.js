@@ -777,6 +777,8 @@ let needSetup = false;
                     }
                 }
 
+                await Monitor.validateHttpGroup(monitor.parent, monitor.type);
+
                 bean.import(monitor);
                 // Map camelCase frontend property to snake_case database column
                 if (monitor.retryOnlyOnStatusCodeFailure !== undefined) {
@@ -833,6 +835,8 @@ let needSetup = false;
                         throw new Error("Invalid Monitor Group");
                     }
                 }
+
+                await Monitor.validateHttpGroup(monitor.parent, monitor.type);
 
                 // Remove children if monitor type has changed (from group to non-group)
                 if (bean.type === "group" && monitor.type !== bean.type) {
@@ -1140,7 +1144,7 @@ let needSetup = false;
                 const monitor = await R.findOne("monitor", " id = ? AND user_id = ? ", [monitorID, socket.userID]);
 
                 // Log with context about deletion type
-                if (monitor && monitor.type === "group") {
+                if (monitor && (monitor.type === "group" || monitor.type === "group-http")) {
                     if (deleteChildren) {
                         log.info("manage", `Delete Group and Children: ${monitorID} User ID: ${socket.userID}`);
                     } else {
@@ -1150,7 +1154,7 @@ let needSetup = false;
                     log.info("manage", `Delete Monitor: ${monitorID} User ID: ${socket.userID}`);
                 }
 
-                if (monitor && monitor.type === "group") {
+                if (monitor && (monitor.type === "group" || monitor.type === "group-http")) {
                     // Get all children before processing
                     const children = await Monitor.getChildren(monitorID);
 
@@ -1184,7 +1188,7 @@ let needSetup = false;
                 const endTime = Date.now();
 
                 // Log completion with context about children handling
-                if (monitor && monitor.type === "group") {
+                if (monitor && (monitor.type === "group" || monitor.type === "group-http")) {
                     if (deleteChildren) {
                         log.info(
                             "DB",
